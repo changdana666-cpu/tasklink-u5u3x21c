@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const PORT = Number(process.env.PORT || 3000);
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || 'change-this-admin-token';
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -31,36 +30,7 @@ const defaultDb = {
       { name: '其他', value: 0 }
     ]
   },
-  requests: [
-    {
-      id: 'TASK-001',
-      title: '账户流水核对',
-      detail: '来源 IP：203.0.113.24。已读取账户流水 197.4 欧元，等待复核。',
-      type: '数据核对',
-      priority: '普通',
-      owner: '前端用户',
-      status: 'done',
-      progress: 100,
-      result: '已读取 197.4 欧元',
-      ip: '203.0.113.24',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    },
-    {
-      id: 'TASK-002',
-      title: '线索整理',
-      detail: '来源 IP：198.51.100.17。已整理有效线索 3 条，其中 2 条待复核。',
-      type: '线索管理',
-      priority: '普通',
-      owner: '前端用户',
-      status: 'done',
-      progress: 100,
-      result: '已读取 3 条有效线索，2 条待复核',
-      ip: '198.51.100.17',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    }
-  ],
+  requests: [],
   logs: []
 };
 
@@ -73,7 +43,8 @@ function readDb() {
       requests: Array.isArray(parsed.requests) ? parsed.requests : [],
       logs: Array.isArray(parsed.logs) ? parsed.logs : []
     };
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
     fs.writeFileSync(DB_FILE, JSON.stringify(defaultDb, null, 2));
     return structuredClone(defaultDb);
   }
@@ -100,15 +71,14 @@ function publicRequest(r) {
     status: r.status,
     progress: r.progress,
     result: r.result,
-    ip: r.ip || '',
     createdAt: r.createdAt,
     updatedAt: r.updatedAt
   };
 }
 
 function requireAdmin(req, res, next) {
-  const token = req.get('x-admin-token') || req.query.adminToken;
-  if (token !== ADMIN_TOKEN) {
+  const token = req.get('x-admin-token');
+  if (!ADMIN_TOKEN || token !== ADMIN_TOKEN) {
     return res.status(401).json({ ok: false, error: '管理令牌无效' });
   }
   next();
@@ -120,7 +90,22 @@ function addLog(db, action) {
 }
 
 const app = express();
-app.use(cors());
+app.get('/', (_req, res) => res.redirect(302, '/client'));
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+
+// A browser owns only requests created with its opaque session cookie.
+// Legacy records without a session remain visible to administrators only.
+function session(req, res) {
+  const match = (req.headers.cookie || '').match(/(?:^|;\s*)__Host-tasklink=([a-f0-9]{64})(?:;|$)/);
+  const key = match?.[1] || crypto.randomBytes(32).toString('hex');
+  if (!match) res.cookie('__Host-tasklink', key, {
+    secure: true, httpOnly: true, sameSite: 'lax', path: '/', maxAge: 30 * 86400000
+  });
+  return crypto.createHash('sha256').update(key).digest('hex');
+}
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -128,22 +113,24 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, time: now() });
 });
 
-app.get('/api/state', (_req, res) => {
+app.get('/api/state', (req, res) => {
+  const sessionId = session(req, res);
   const db = readDb();
   res.json({
     ok: true,
     settings: db.settings,
-    requests: db.requests.map(publicRequest)
+    requests: db.requests.filter(r => r.sessionId === sessionId).map(publicRequest)
   });
 });
 
 app.post('/api/requests', (req, res) => {
   const { title, detail, type = '其他', priority = '普通', owner = '前端用户' } = req.body || {};
-  if (!title?.trim() || !detail?.trim()) {
+  if (typeof title !== 'string' || typeof detail !== 'string' || !title.trim() || !detail.trim()) {
     return res.status(400).json({ ok: false, error: '标题和详细内容不能为空' });
   }
   const db = readDb();
   const item = {
+    sessionId: session(req, res),
     id: 'R' + Date.now().toString(36).toUpperCase() + crypto.randomBytes(3).toString('hex').toUpperCase(),
     title: title.trim(),
     detail: detail.trim(),
@@ -153,7 +140,6 @@ app.post('/api/requests', (req, res) => {
     status: 'pending',
     progress: 0,
     result: '',
-    ip: String(req.ip || req.socket?.remoteAddress || '').replace('::ffff:', ''),
     createdAt: now(),
     updatedAt: now()
   };
@@ -165,7 +151,7 @@ app.post('/api/requests', (req, res) => {
 
 app.get('/api/admin/state', requireAdmin, (_req, res) => {
   const db = readDb();
-  res.json({ ok: true, settings: db.settings, requests: db.requests, logs: db.logs });
+  res.json({ ok: true, settings: db.settings, requests: db.requests.map(({sessionId, ...record}) => record), logs: db.logs });
 });
 
 app.delete('/api/admin/requests/:id', requireAdmin, (req, res) => {
