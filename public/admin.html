@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TaskLink 后端控制台</title>
+<style>
+:root{--bg:#0f172a;--panel:#111c33;--panel2:#17233d;--line:#263553;--text:#e5edff;--muted:#8ea0c4;--blue:#4f7cff;--green:#22c55e;--amber:#f59e0b;--red:#ef4444}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}.layout{display:grid;grid-template-columns:230px 1fr;min-height:100vh}.side{background:#0b1224;border-right:1px solid var(--line);padding:22px 14px}.logo{font-size:20px;font-weight:900;color:#fff;margin:0 10px 24px}.nav{display:grid;gap:6px}.nav div{padding:10px 12px;border-radius:10px;color:var(--muted);background:var(--panel2)}.nav div.active{background:#1d356e;color:#fff}.main{padding:22px}.top{display:flex;justify-content:space-between;gap:14px;align-items:center;margin-bottom:18px}.title{font-size:24px;font-weight:900}.pill{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:6px 10px;border-radius:999px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}.k{color:var(--muted);font-size:12px}.v{font-size:30px;font-weight:900;margin-top:3px}.panel{margin-top:16px}.card h2{margin:0 0 14px;font-size:16px}input,textarea,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#0d172c;color:var(--text);padding:9px 11px;width:100%;outline:none}textarea{min-height:80px;resize:vertical}label{display:block;color:var(--muted);font-size:12px;margin:9px 0 4px}button{background:var(--blue);border:0;color:#fff;font-weight:800;cursor:pointer}.ghost{background:#22304e}.ok{background:#15803d}.warn{background:#b45309}.danger{background:#b91c1c}.row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.actions button{width:auto;padding:7px 11px}.req{border:1px solid var(--line);border-radius:13px;padding:13px;margin-top:11px;background:var(--panel2)}.meta{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px}.status{font-weight:900}.pending{color:var(--amber)}.approved,.done{color:var(--green)}.running{color:#60a5fa}.rejected{color:var(--red)}.bar{height:7px;background:#263553;border-radius:99px;overflow:hidden;margin:9px 0}.bar i{display:block;height:100%;background:var(--blue)}.logs{max-height:260px;overflow:auto;font-size:12px;color:var(--muted)}.logs div{padding:7px 0;border-bottom:1px solid var(--line)}@media(max-width:900px){.layout{grid-template-columns:1fr}.side{display:none}.grid,.row{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="side"><div class="logo">TASKLINK</div><nav class="nav"><div class="active">仪表盘</div><div>诉求收件箱</div><div>数据控制</div><div>操作日志</div></nav></aside>
+<main class="main">
+ <div class="top"><div><div class="title">后端控制台</div><div class="k">接收前端诉求并实时下发数据</div></div><div class="pill" id="conn">等待连接</div></div>
+ <div class="grid"><div class="card"><div class="k">下载量</div><div class="v" id="downloads">-</div></div><div class="card"><div class="k">今日新增</div><div class="v" id="today">-</div></div><div class="card"><div class="k">访问量</div><div class="v" id="visits">-</div></div><div class="card"><div class="k">待处理诉求</div><div class="v" id="pendingCount">-</div></div></div>
+ <section class="card panel"><h2>数据控制</h2>
+  <div class="row"><div><label>累计下载</label><input id="f-downloads" type="number"></div><div><label>今日新增</label><input id="f-today" type="number"></div><div><label>访问量</label><input id="f-visits" type="number"></div><div><label>独立访客</label><input id="f-uv" type="number"></div></div>
+  <label>公告 / 前端说明</label><input id="f-notice">
+  <label>详细说明</label><textarea id="f-description"></textarea>
+  <div class="actions"><button id="saveSettings">保存并同步到前端</button></div>
+ </section>
+ <section class="card panel"><h2>前端诉求</h2><div id="requests"><div class="k">暂无诉求</div></div></section>
+ <section class="card panel"><h2>操作日志</h2><div class="logs" id="logs"></div></section>
+</main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let token=localStorage.getItem('tasklink-admin-token')||prompt('请输入管理令牌（ADMIN_TOKEN）');localStorage.setItem('tasklink-admin-token',token);
+async function api(path,options={}){const r=await fetch(path,{...options,headers:{'Content-Type':'application/json','X-Admin-Token':token,...(options.headers||{})}});const d=await r.json();if(!d.ok)throw new Error(d.error||'请求失败');return d}
+function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function st(s){return {pending:'待处理',approved:'已受理',running:'处理中',done:'已完成',rejected:'已拒绝'}[s]||s}
+async function load(){const d=await api('/api/admin/state');const s=d.settings;for(const k of ['downloads','today','visits','uv']){$('f-'+k).value=s[k];$(k).textContent=s[k]}$('f-notice').value=s.notice;$('f-description').value=s.description;$('pendingCount').textContent=d.requests.filter(x=>x.status==='pending').length;$('requests').innerHTML=d.requests.length?d.requests.map(x=>`<div class="req"><div class="meta"><strong>${esc(x.title)}</strong><span class="status ${x.status}">${st(x.status)} · ${x.progress}%</span></div><div>${esc(x.detail)}</div><div class="meta"><span>${esc(x.id)} · ${new Date(x.createdAt).toLocaleString()}</span><span>${esc(x.type)} / ${esc(x.priority)}</span></div><div class="bar"><i style="width:${x.progress}%"></i></div><label>处理结果</label><textarea id="result-${x.id}" placeholder="填写将同步给前端的结果">${esc(x.result)}</textarea><div class="actions"><button class="ok" onclick="act('${x.id}','approve')">受理</button><button class="ghost" onclick="act('${x.id}','progress')">更新进度</button><button class="ok" onclick="act('${x.id}','complete')">完成并返回结果</button><button class="danger" onclick="act('${x.id}','reject')">拒绝</button><button class="ghost" onclick="act('${x.id}','reopen')">重新打开</button></div></div>`).join(''):'<div class="k">暂无诉求</div>';$('logs').innerHTML=d.logs.map(x=>`<div>${new Date(x.time).toLocaleString()} · ${esc(x.action)}</div>`).join('')||'<div class="k">暂无日志</div>';$('conn').textContent='已连接 · '+new Date().toLocaleTimeString()}
+window.act=async(id,action)=>{const result=$('result-'+id)?.value||'';const progress=action==='progress'?prompt('请输入进度 0-100','50'):undefined;try{await api('/api/admin/requests/'+id,{method:'PATCH',body:JSON.stringify({action,result,progress})});await load()}catch(e){alert(e.message)}};
+$('saveSettings').onclick=async()=>{try{await api('/api/admin/settings',{method:'PATCH',body:JSON.stringify({downloads:$('f-downloads').value,today:$('f-today').value,visits:$('f-visits').value,uv:$('f-uv').value,notice:$('f-notice').value,description:$('f-description').value})});await load()}catch(e){alert(e.message)}};
+load().catch(e=>{$('conn').textContent='令牌或连接错误';alert(e.message)});setInterval(load,3000);
+</script></body></html>
