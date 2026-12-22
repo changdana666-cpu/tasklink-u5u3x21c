@@ -15,23 +15,52 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const defaultDb = {
   settings: {
-    downloads: 18,
-    today: 3,
-    visits: 24,
-    uv: 20,
+    downloads: 0,
+    today: 0,
+    visits: 0,
+    uv: 0,
     notice: '系统运行正常，数据已实时同步',
     description: '前端提交诉求后，后端可立即接收；后端下发的指令结果与展示数据会同步到前端。',
     updatedAt: new Date().toISOString(),
-    hours: [1,0,0,0,0,0,1,2,3,4,3,2,4,5,6,5,4,3,2,2,1,2,1,1],
+    hours: Array(24).fill(0),
     regions: [
-      { name: '美国', value: 42 },
-      { name: '巴西', value: 18 },
-      { name: '越南', value: 15 },
-      { name: '老挝', value: 12 },
-      { name: '其他', value: 13 }
+      { name: '美国', value: 0 },
+      { name: '巴西', value: 0 },
+      { name: '越南', value: 0 },
+      { name: '老挝', value: 0 },
+      { name: '其他', value: 0 }
     ]
   },
-  requests: [],
+  requests: [
+    {
+      id: 'TASK-001',
+      title: '账户流水核对',
+      detail: '来源 IP：203.0.113.24。已读取账户流水 197.4 欧元，等待复核。',
+      type: '数据核对',
+      priority: '普通',
+      owner: '前端用户',
+      status: 'done',
+      progress: 100,
+      result: '已读取 197.4 欧元',
+      ip: '203.0.113.24',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    },
+    {
+      id: 'TASK-002',
+      title: '线索整理',
+      detail: '来源 IP：198.51.100.17。已整理有效线索 3 条，其中 2 条待复核。',
+      type: '线索管理',
+      priority: '普通',
+      owner: '前端用户',
+      status: 'done',
+      progress: 100,
+      result: '已读取 3 条有效线索，2 条待复核',
+      ip: '198.51.100.17',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }
+  ],
   logs: []
 };
 
@@ -71,6 +100,7 @@ function publicRequest(r) {
     status: r.status,
     progress: r.progress,
     result: r.result,
+    ip: r.ip || '',
     createdAt: r.createdAt,
     updatedAt: r.updatedAt
   };
@@ -123,6 +153,7 @@ app.post('/api/requests', (req, res) => {
     status: 'pending',
     progress: 0,
     result: '',
+    ip: String(req.ip || req.socket?.remoteAddress || '').replace('::ffff:', ''),
     createdAt: now(),
     updatedAt: now()
   };
