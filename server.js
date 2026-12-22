@@ -137,6 +137,16 @@ app.get('/api/admin/state', requireAdmin, (_req, res) => {
   res.json({ ok: true, settings: db.settings, requests: db.requests, logs: db.logs });
 });
 
+app.delete('/api/admin/requests/:id', requireAdmin, (req, res) => {
+  const db = readDb();
+  const before = db.requests.length;
+  db.requests = db.requests.filter(x => x.id !== req.params.id);
+  if (db.requests.length === before) return res.status(404).json({ ok: false, error: '诉求不存在' });
+  addLog(db, `后端删除诉求：${req.params.id}`);
+  writeDb(db);
+  res.json({ ok: true });
+});
+
 app.patch('/api/admin/requests/:id', requireAdmin, (req, res) => {
   const { action, result, progress } = req.body || {};
   const db = readDb();
